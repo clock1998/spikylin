@@ -17,8 +17,8 @@ public sealed class S3Clients : IDisposable
         };
         SpikylinS3 = new AmazonS3Client(
             new BasicAWSCredentials(
-                options.SpikylinS3Bucket.AccessId, 
-                options.SpikylinS3Bucket.AccessSecret), clientConfig);
+                options.AccessId, 
+                options.AccessSecret), clientConfig);
     }
 
     public IAmazonS3 SpikylinS3 { get; }

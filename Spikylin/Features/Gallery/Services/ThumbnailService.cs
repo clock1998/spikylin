@@ -18,7 +18,7 @@ public class ThumbnailService(
         {
             using var response = await s3Clients.SpikylinS3.GetObjectAsync(new GetObjectRequest
             {
-                BucketName = options.SpikylinS3Bucket.BucketName,
+                BucketName = options.BucketName,
                 Key = "manifest.json"
             }, cancellationToken).ConfigureAwait(false);
 

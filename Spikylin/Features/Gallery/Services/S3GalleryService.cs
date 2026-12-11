@@ -16,7 +16,7 @@ public sealed class S3GalleryService(
     {
         using var response = await s3Clients.SpikylinS3.GetObjectAsync(new GetObjectRequest
         {
-            BucketName = options.SpikylinS3Bucket.BucketName,
+            BucketName = options.BucketName,
             Key = key,
         }, cancellationToken).ConfigureAwait(false);
 

@@ -44,17 +44,17 @@ namespace Spikylin.Features.Shared
 
         private async Task SynchronizeAsync(CancellationToken cancellationToken)
         {
-            var originals = await ListObjectsAsync(s3Clients.SpikylinS3, options.SpikylinS3Bucket.BucketName, "gallery/", cancellationToken).ConfigureAwait(false);
-            var thumbnails = await ListObjectsAsync(s3Clients.SpikylinS3, options.SpikylinS3Bucket.BucketName, "gallery-thumbnail/", cancellationToken).ConfigureAwait(false);
+            var originals = await ListObjectsAsync(s3Clients.SpikylinS3, options.BucketName, "gallery/", cancellationToken).ConfigureAwait(false);
+            var thumbnails = await ListObjectsAsync(s3Clients.SpikylinS3, options.BucketName, "gallery-thumbnail/", cancellationToken).ConfigureAwait(false);
             var originalKeys = originals
                 .Where(item => Helper.IsImage(item.Key))
-                .Select(item => BuildThumbnailKey(options.SpikylinS3Bucket.Prefix, item.Key))
+                .Select(item => BuildThumbnailKey(options.Prefix, item.Key))
                 .ToHashSet(StringComparer.Ordinal);
             var thumbnailsByKey = thumbnails.Where(item => Helper.IsImage(item.Key)).ToDictionary(item => item.Key, StringComparer.Ordinal);
             List<PhotoThumbnail> newOrUpdatedThumbnails = new List<PhotoThumbnail>();
             foreach (var original in originals.Where(item => Helper.IsImage(item.Key)))
             {
-                var thumbnailKey = BuildThumbnailKey(options.SpikylinS3Bucket.Prefix, original.Key);
+                var thumbnailKey = BuildThumbnailKey(options.Prefix, original.Key);
                 if (!thumbnailsByKey.TryGetValue(thumbnailKey, out var thumbnail)
                     || original.LastModified > thumbnail.LastModified)
                 {
@@ -66,7 +66,7 @@ namespace Spikylin.Features.Shared
             {
                 await s3Clients.SpikylinS3.DeleteObjectAsync(new DeleteObjectRequest
                 {
-                    BucketName = options.SpikylinS3Bucket.BucketName,
+                    BucketName = options.BucketName,
                     Key = thumbnail.Key,
                 }, cancellationToken).ConfigureAwait(false);
 
@@ -75,7 +75,7 @@ namespace Spikylin.Features.Shared
             
             using var existingManifest = await s3Clients.SpikylinS3.GetObjectAsync(new GetObjectRequest
             {
-                BucketName = options.SpikylinS3Bucket.BucketName,
+                BucketName = options.BucketName,
                 Key = "manifest.json"
             }, cancellationToken).ConfigureAwait(false);
 
@@ -90,7 +90,7 @@ namespace Spikylin.Features.Shared
                 await using var stream = new MemoryStream(jsonBytes);
                 await s3Clients.SpikylinS3.PutObjectAsync(new PutObjectRequest
                 {
-                    BucketName = options.SpikylinS3Bucket.BucketName,
+                    BucketName = options.BucketName,
                     Key = "manifest.json",
                     InputStream = stream,
                     ContentType = "application/json",
@@ -104,7 +104,7 @@ namespace Spikylin.Features.Shared
                 await using var stream = new MemoryStream(jsonBytes);
                 await s3Clients.SpikylinS3.PutObjectAsync(new PutObjectRequest
                 {
-                    BucketName = options.SpikylinS3Bucket.BucketName,
+                    BucketName = options.BucketName,
                     Key = "manifest.json",
                     InputStream = stream,
                     ContentType = "application/json",
@@ -117,7 +117,7 @@ namespace Spikylin.Features.Shared
         {
             using var sourceResponse = await s3Clients.SpikylinS3.GetObjectAsync(new GetObjectRequest
             {
-                BucketName = options.SpikylinS3Bucket.BucketName,
+                BucketName = options.BucketName,
                 Key = originalPhotoKey,
             }, cancellationToken).ConfigureAwait(false);
             var thumbnail = await imageSharpService.CreateThumbnailAsync(sourceResponse.ResponseStream, cancellationToken).ConfigureAwait(false);
@@ -127,7 +127,7 @@ namespace Spikylin.Features.Shared
             {
                 var request = new PutObjectRequest
                 {
-                    BucketName = options.SpikylinS3Bucket.BucketName,
+                    BucketName = options.BucketName,
                     Key = thumbnailKey,
                     InputStream = stream,
                     ContentType = thumbnail.ContentType,

@@ -110,7 +110,8 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
-            ansible-playbook ./homelab/ansible/playbooks/spikylin.yml -e "spikylin_tag=${{ steps.tag.outputs.tag }}"
+            cd /home/${{ secrets.SERVER_USER }}/homelab/ansible
+            ansible-playbook ./playbooks/spikylin.yml -e "spikylin_tag=${{ steps.tag.outputs.tag }}"
 
       - name: Announce deployment
         run: |

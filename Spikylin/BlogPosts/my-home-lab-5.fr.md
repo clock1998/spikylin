@@ -9,7 +9,7 @@ published: true
 featured: true
 ---
 
-<img src="https://spikylin-s3.spikylin.com/blog-images/homelab/my-home-lab-5/1.jpg" alt="Dell Precision Rack" width="400"/>
+<img src="https://static.spikylin.com/blog-images/homelab/my-home-lab-5/1.jpg" alt="Dell Precision Rack" width="400"/>
 
 ### Changements matériels
 
@@ -25,11 +25,11 @@ featured: true
 
 J'ai utilisé du bois 1x4 pour construire les panneaux, mais les planches n'étaient pas parfaitement droites. Si j'en construis d'autres, j'utiliserai du contreplaqué ou du MDF à la place. Ils sont plus droits, mais nécessitent plus de travail pour être coupés à la bonne taille. Pour la membrane interne et le tissu extérieur, j'ai utilisé une barrière géotextile et un drap de protection. Je les ai agrafés au bois à l'aide d'une agrafeuse pneumatique pour tapisserie Meite MT7116. Je ne recommanderais pas la cloueuse manuelle, car elle se bloque et est capricieuse. Elle demandait également une force substantielle, surtout lorsque le tissu devenait plus épais. Le matériau d'insonorisation est le Rockwool Sound and Safe. Essayez de trouver des restes sur le marché pour économiser un peu d'argent.
 
-<img src="https://spikylin-s3.spikylin.com/blog-images/homelab/my-home-lab-5/2.jpg" alt="Panneaux acoustiques" width="400"/>
-<img src="https://spikylin-s3.spikylin.com/blog-images/homelab/my-home-lab-5/3.jpg" alt="Panneaux acoustiques" width="400"/>
-<img src="https://spikylin-s3.spikylin.com/blog-images/homelab/my-home-lab-5/4.jpg" alt="Panneaux acoustiques" width="400"/>
-<img src="https://spikylin-s3.spikylin.com/blog-images/homelab/my-home-lab-5/5.jpg" alt="Panneaux acoustiques" width="400"/>
-<img src="https://spikylin-s3.spikylin.com/blog-images/homelab/my-home-lab-5/6.jpg" alt="Panneaux acoustiques" width="400"/>
+<img src="https://static.spikylin.com/blog-images/homelab/my-home-lab-5/2.jpg" alt="Panneaux acoustiques" width="400"/>
+<img src="https://static.spikylin.com/blog-images/homelab/my-home-lab-5/3.jpg" alt="Panneaux acoustiques" width="400"/>
+<img src="https://static.spikylin.com/blog-images/homelab/my-home-lab-5/4.jpg" alt="Panneaux acoustiques" width="400"/>
+<img src="https://static.spikylin.com/blog-images/homelab/my-home-lab-5/5.jpg" alt="Panneaux acoustiques" width="400"/>
+<img src="https://static.spikylin.com/blog-images/homelab/my-home-lab-5/6.jpg" alt="Panneaux acoustiques" width="400"/>
 
 ## Configuration réseau (À mettre à jour)
 

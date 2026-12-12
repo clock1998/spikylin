@@ -47,33 +47,27 @@ namespace Spikylin.Features.Shared
         {
             var originals = await ListObjectsAsync(s3Clients.SpikylinS3, options.BucketName, OriginalPrefix, cancellationToken).ConfigureAwait(false);
             var thumbnails = await ListObjectsAsync(s3Clients.SpikylinS3, options.BucketName, ThumbnailPrefix, cancellationToken).ConfigureAwait(false);
-            var existingManifest = await ReadManifestAsync(cancellationToken).ConfigureAwait(false);
             var thumbnailsByKey = thumbnails.ToDictionary(item => item.Key, StringComparer.Ordinal);
-            var manifestByKey = existingManifest.GroupBy(item => item.Key, StringComparer.Ordinal)
+            var manifestByKey = (await ReadManifestAsync(cancellationToken).ConfigureAwait(false))
+                .GroupBy(item => item.Key, StringComparer.Ordinal)
                 .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
             var originalsByThumbnailKey = originals.Where(item => Helper.IsImage(item.Key))
                 .ToDictionary(item => BuildThumbnailKey(item.Key), StringComparer.Ordinal);
 
-            var manifest = new List<ManifestThumbnail>();
+            // Regenerate any thumbnail that is missing, older than its original, or not in the manifest.
+            var manifest = new List<PhotoThumbnail>();
             foreach (var (thumbnailKey, original) in originalsByThumbnailKey)
             {
-                if (string.IsNullOrEmpty(original.ETag))
+                if (thumbnailsByKey.TryGetValue(thumbnailKey, out var thumbnail)
+                    && thumbnail.LastModified >= original.LastModified
+                    && manifestByKey.TryGetValue(thumbnailKey, out var entry))
                 {
-                    throw new InvalidDataException($"Original '{original.Key}' has no ETag.");
+                    manifest.Add(entry);
                 }
-
-                if (!thumbnailsByKey.TryGetValue(thumbnailKey, out var thumbnail)
-                    || original.LastModified > thumbnail.LastModified
-                    || !manifestByKey.TryGetValue(thumbnailKey, out var entry)
-                    || entry.SourceETag != original.ETag
-                    || entry.SourceLastModified != original.LastModified
-                    || entry.PhotoMetadata?.OriginalPhotoUrl != Helper.BuildUri(options.WebsiteEndpoint, original.Key).AbsoluteUri)
+                else
                 {
-                    var photo = await UploadThumbnailAsync(original.Key, thumbnailKey, cancellationToken).ConfigureAwait(false);
-                    entry = new ManifestThumbnail(photo.Key, photo.Url, photo.PhotoMetadata, original.ETag, original.LastModified);
+                    manifest.Add(await UploadThumbnailAsync(original.Key, thumbnailKey, cancellationToken).ConfigureAwait(false));
                 }
-
-                manifest.Add(entry);
             }
 
             await using var stream = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(manifest));
@@ -86,9 +80,7 @@ namespace Spikylin.Features.Shared
                 UseChunkEncoding = false
             }, cancellationToken).ConfigureAwait(false);
 
-            foreach (var thumbnail in thumbnails.Where(item =>
-                item.Key.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)
-                && !originalsByThumbnailKey.ContainsKey(item.Key)))
+            foreach (var thumbnail in thumbnails.Where(item => !originalsByThumbnailKey.ContainsKey(item.Key)))
             {
                 await s3Clients.SpikylinS3.DeleteObjectAsync(new DeleteObjectRequest
                 {
@@ -100,7 +92,7 @@ namespace Spikylin.Features.Shared
             }
         }
 
-        private async Task<List<ManifestThumbnail>> ReadManifestAsync(CancellationToken cancellationToken)
+        private async Task<List<PhotoThumbnail>> ReadManifestAsync(CancellationToken cancellationToken)
         {
             try
             {
@@ -110,9 +102,8 @@ namespace Spikylin.Features.Shared
                     Key = ManifestKey
                 }, cancellationToken).ConfigureAwait(false);
 
-                return await JsonSerializer.DeserializeAsync<List<ManifestThumbnail>>(
-                    response.ResponseStream, cancellationToken: cancellationToken).ConfigureAwait(false)
-                    ?? throw new JsonException("The thumbnail manifest must contain an array.");
+                return await JsonSerializer.DeserializeAsync<List<PhotoThumbnail>>(
+                    response.ResponseStream, cancellationToken: cancellationToken).ConfigureAwait(false) ?? [];
             }
             catch (AmazonS3Exception exception) when (exception.StatusCode == HttpStatusCode.NotFound)
             {
@@ -188,15 +179,8 @@ namespace Spikylin.Features.Shared
 
                 objects.AddRange((response.S3Objects ?? []).Select(item => new StoredObject(
                     item.Key,
-                    item.LastModified ?? throw new InvalidDataException($"Object '{item.Key}' has no last-modified timestamp."),
-                    item.ETag)));
-                continuationToken = response.IsTruncated == true
-                    ? response.NextContinuationToken ?? throw new InvalidDataException("Truncated S3 listing has no continuation token.")
-                    : null;
-                if (response.IsTruncated == true && string.IsNullOrWhiteSpace(continuationToken))
-                {
-                    throw new InvalidDataException("Truncated S3 listing has an empty continuation token.");
-                }
+                    item.LastModified ?? DateTime.UtcNow)));
+                continuationToken = response.IsTruncated == true ? response.NextContinuationToken : null;
             }
             while (continuationToken is not null);
 
@@ -210,9 +194,6 @@ namespace Spikylin.Features.Shared
             return $"{ThumbnailPrefix}{relativeKey[..^extension.Length]}.webp";
         }
 
-        private sealed record StoredObject(string Key, DateTimeOffset LastModified, string? ETag);
-        private sealed record ManifestThumbnail(
-            string Key, Uri Url, PhotoMetadata PhotoMetadata, string? SourceETag, DateTimeOffset? SourceLastModified)
-            : PhotoThumbnail(Key, Url, PhotoMetadata);
+        private sealed record StoredObject(string Key, DateTimeOffset LastModified);
     }
 }

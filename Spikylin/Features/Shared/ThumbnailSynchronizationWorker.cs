@@ -1,8 +1,8 @@
 ﻿using Amazon.S3;
 using Amazon.S3.Model;
-using SixLabors.ImageSharp;
 using Spikylin.Features.Gallery.Dto;
 using Spikylin.Features.Gallery.Services.Interfaces;
+using System.Net;
 using System.Text.Json;
 
 namespace Spikylin.Features.Shared
@@ -13,10 +13,11 @@ namespace Spikylin.Features.Shared
         IConfiguration configuration,
         ILogger<S3ThumbnailSynchronizationWorker> logger) : BackgroundService
     {
+        private const string OriginalPrefix = "gallery/";
+        private const string ThumbnailPrefix = "gallery-thumbnail/";
+        private const string ManifestKey = "manifest.json";
         private readonly S3Options options = configuration.GetSection("S3").Get<S3Options>() ?? new();
-
-        private readonly TimeSpan interval = TimeSpan.FromSeconds(
-            Math.Max(30, 300));
+        private readonly TimeSpan interval = TimeSpan.FromMinutes(5);
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
@@ -44,25 +45,50 @@ namespace Spikylin.Features.Shared
 
         private async Task SynchronizeAsync(CancellationToken cancellationToken)
         {
-            var originals = await ListObjectsAsync(s3Clients.SpikylinS3, options.BucketName, "gallery/", cancellationToken).ConfigureAwait(false);
-            var thumbnails = await ListObjectsAsync(s3Clients.SpikylinS3, options.BucketName, "gallery-thumbnail/", cancellationToken).ConfigureAwait(false);
-            var originalKeys = originals
-                .Where(item => Helper.IsImage(item.Key))
-                .Select(item => BuildThumbnailKey(options.Prefix, item.Key))
-                .ToHashSet(StringComparer.Ordinal);
-            var thumbnailsByKey = thumbnails.Where(item => Helper.IsImage(item.Key)).ToDictionary(item => item.Key, StringComparer.Ordinal);
-            List<PhotoThumbnail> newOrUpdatedThumbnails = new List<PhotoThumbnail>();
-            foreach (var original in originals.Where(item => Helper.IsImage(item.Key)))
+            var originals = await ListObjectsAsync(s3Clients.SpikylinS3, options.BucketName, OriginalPrefix, cancellationToken).ConfigureAwait(false);
+            var thumbnails = await ListObjectsAsync(s3Clients.SpikylinS3, options.BucketName, ThumbnailPrefix, cancellationToken).ConfigureAwait(false);
+            var existingManifest = await ReadManifestAsync(cancellationToken).ConfigureAwait(false);
+            var thumbnailsByKey = thumbnails.ToDictionary(item => item.Key, StringComparer.Ordinal);
+            var manifestByKey = existingManifest.GroupBy(item => item.Key, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
+            var originalsByThumbnailKey = originals.Where(item => Helper.IsImage(item.Key))
+                .ToDictionary(item => BuildThumbnailKey(item.Key), StringComparer.Ordinal);
+
+            var manifest = new List<ManifestThumbnail>();
+            foreach (var (thumbnailKey, original) in originalsByThumbnailKey)
             {
-                var thumbnailKey = BuildThumbnailKey(options.Prefix, original.Key);
-                if (!thumbnailsByKey.TryGetValue(thumbnailKey, out var thumbnail)
-                    || original.LastModified > thumbnail.LastModified)
+                if (string.IsNullOrEmpty(original.ETag))
                 {
-                    newOrUpdatedThumbnails.Add(await UploadThumbnailAsync(original.Key, thumbnailKey, cancellationToken).ConfigureAwait(false));
+                    throw new InvalidDataException($"Original '{original.Key}' has no ETag.");
                 }
+
+                if (!thumbnailsByKey.TryGetValue(thumbnailKey, out var thumbnail)
+                    || original.LastModified > thumbnail.LastModified
+                    || !manifestByKey.TryGetValue(thumbnailKey, out var entry)
+                    || entry.SourceETag != original.ETag
+                    || entry.SourceLastModified != original.LastModified
+                    || entry.PhotoMetadata?.OriginalPhotoUrl != Helper.BuildUri(options.WebsiteEndpoint, original.Key).AbsoluteUri)
+                {
+                    var photo = await UploadThumbnailAsync(original.Key, thumbnailKey, cancellationToken).ConfigureAwait(false);
+                    entry = new ManifestThumbnail(photo.Key, photo.Url, photo.PhotoMetadata, original.ETag, original.LastModified);
+                }
+
+                manifest.Add(entry);
             }
-            var orphanedThumbnails = thumbnails.Where(item => !originalKeys.Contains(item.Key));
-            foreach (var thumbnail in orphanedThumbnails)
+
+            await using var stream = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(manifest));
+            await s3Clients.SpikylinS3.PutObjectAsync(new PutObjectRequest
+            {
+                BucketName = options.BucketName,
+                Key = ManifestKey,
+                InputStream = stream,
+                ContentType = "application/json",
+                UseChunkEncoding = false
+            }, cancellationToken).ConfigureAwait(false);
+
+            foreach (var thumbnail in thumbnails.Where(item =>
+                item.Key.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)
+                && !originalsByThumbnailKey.ContainsKey(item.Key)))
             {
                 await s3Clients.SpikylinS3.DeleteObjectAsync(new DeleteObjectRequest
                 {
@@ -72,44 +98,25 @@ namespace Spikylin.Features.Shared
 
                 logger.LogInformation("Deleted orphaned thumbnail {ThumbnailKey}", thumbnail.Key);
             }
-            
-            using var existingManifest = await s3Clients.SpikylinS3.GetObjectAsync(new GetObjectRequest
-            {
-                BucketName = options.BucketName,
-                Key = "manifest.json"
-            }, cancellationToken).ConfigureAwait(false);
+        }
 
-            var existingThumbnails = await JsonSerializer.DeserializeAsync<List<PhotoThumbnail>>(
-                existingManifest.ResponseStream, cancellationToken: cancellationToken).ConfigureAwait(false);
-            if(existingThumbnails is not null)
+        private async Task<List<ManifestThumbnail>> ReadManifestAsync(CancellationToken cancellationToken)
+        {
+            try
             {
-                existingThumbnails.RemoveAll(thumbnail => orphanedThumbnails.Any(orphan => orphan.Key == thumbnail.Key));
-                existingThumbnails.AddRange(newOrUpdatedThumbnails);
-                var jsonOptions = new JsonSerializerOptions { WriteIndented = false };
-                var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(existingThumbnails, jsonOptions);
-                await using var stream = new MemoryStream(jsonBytes);
-                await s3Clients.SpikylinS3.PutObjectAsync(new PutObjectRequest
+                using var response = await s3Clients.SpikylinS3.GetObjectAsync(new GetObjectRequest
                 {
                     BucketName = options.BucketName,
-                    Key = "manifest.json",
-                    InputStream = stream,
-                    ContentType = "application/json",
-                    UseChunkEncoding = false
+                    Key = ManifestKey
                 }, cancellationToken).ConfigureAwait(false);
+
+                return await JsonSerializer.DeserializeAsync<List<ManifestThumbnail>>(
+                    response.ResponseStream, cancellationToken: cancellationToken).ConfigureAwait(false)
+                    ?? throw new JsonException("The thumbnail manifest must contain an array.");
             }
-            else
+            catch (AmazonS3Exception exception) when (exception.StatusCode == HttpStatusCode.NotFound)
             {
-                var jsonOptions = new JsonSerializerOptions { WriteIndented = false };
-                var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(newOrUpdatedThumbnails, jsonOptions);
-                await using var stream = new MemoryStream(jsonBytes);
-                await s3Clients.SpikylinS3.PutObjectAsync(new PutObjectRequest
-                {
-                    BucketName = options.BucketName,
-                    Key = "manifest.json",
-                    InputStream = stream,
-                    ContentType = "application/json",
-                    UseChunkEncoding = false
-                }, cancellationToken).ConfigureAwait(false);
+                return [];
             }
         }
 
@@ -181,26 +188,31 @@ namespace Spikylin.Features.Shared
 
                 objects.AddRange((response.S3Objects ?? []).Select(item => new StoredObject(
                     item.Key,
-                    item.LastModified ?? DateTime.UtcNow)));
-                continuationToken = response.IsTruncated == true ? response.NextContinuationToken : null;
+                    item.LastModified ?? throw new InvalidDataException($"Object '{item.Key}' has no last-modified timestamp."),
+                    item.ETag)));
+                continuationToken = response.IsTruncated == true
+                    ? response.NextContinuationToken ?? throw new InvalidDataException("Truncated S3 listing has no continuation token.")
+                    : null;
+                if (response.IsTruncated == true && string.IsNullOrWhiteSpace(continuationToken))
+                {
+                    throw new InvalidDataException("Truncated S3 listing has an empty continuation token.");
+                }
             }
-            while (!string.IsNullOrWhiteSpace(continuationToken));
+            while (continuationToken is not null);
 
             return objects;
         }
 
-        private string BuildThumbnailKey(string prefix, string sourceKey)
+        private static string BuildThumbnailKey(string sourceKey)
         {
-            var relativeKey = sourceKey.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                ? sourceKey[prefix.Length..]
-                : sourceKey;
-            relativeKey = relativeKey.Replace("gallery", "gallery-thumbnail");
-            var extension = Path.GetExtension(sourceKey);
-
-            return string.IsNullOrEmpty(extension)
-                ? $"{relativeKey}.webp"
-                : $"{relativeKey[..^extension.Length]}.webp";
+            var relativeKey = sourceKey[OriginalPrefix.Length..];
+            var extension = Path.GetExtension(relativeKey);
+            return $"{ThumbnailPrefix}{relativeKey[..^extension.Length]}.webp";
         }
-        private sealed record StoredObject(string Key, DateTimeOffset LastModified);
+
+        private sealed record StoredObject(string Key, DateTimeOffset LastModified, string? ETag);
+        private sealed record ManifestThumbnail(
+            string Key, Uri Url, PhotoMetadata PhotoMetadata, string? SourceETag, DateTimeOffset? SourceLastModified)
+            : PhotoThumbnail(Key, Url, PhotoMetadata);
     }
 }

@@ -47,8 +47,6 @@ jobs:
         with:
           context: ./Spikylin
           push: false
-          secrets: |
-            sixlabors_license=${{ secrets.SIXLABORS_LICENSE_KEY }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
@@ -77,8 +75,6 @@ jobs:
         with:
           context: ./Spikylin
           push: true
-          secrets: |
-            sixlabors_license=${{ secrets.SIXLABORS_LICENSE_KEY }}
           tags: ${{ needs.build.outputs.tags }}
           labels: ${{ needs.build.outputs.labels }}
           provenance: false # Prevent push the OCI artifact (like a provenance or SBOM file) 

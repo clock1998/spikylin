@@ -10,7 +10,7 @@ namespace Spikylin.Features.Shared
 {
     public sealed class S3ThumbnailSynchronizationWorker(
         IAmazonS3 s3Client,
-        IImageSharpService imageSharpService,
+        IImageProcessingService imageProcessingService,
         IOptions<S3Options> options,
         ILogger<S3ThumbnailSynchronizationWorker> logger) : BackgroundService
     {
@@ -118,7 +118,7 @@ namespace Spikylin.Features.Shared
                 BucketName = options.Value.BucketName,
                 Key = originalPhotoKey,
             }, cancellationToken).ConfigureAwait(false);
-            var thumbnail = await imageSharpService.CreateThumbnailAsync(sourceResponse.ResponseStream, cancellationToken).ConfigureAwait(false);
+            var thumbnail = await imageProcessingService.CreateThumbnailAsync(sourceResponse.ResponseStream, cancellationToken).ConfigureAwait(false);
             
             await using var stream = new MemoryStream(thumbnail.Content, writable: false);
             try

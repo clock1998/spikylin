@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/.vs/
+**/.env
+**/.env.*
+**/*.*proj.user
+**/secrets.dev.yaml
+**/values.dev.yaml
+**/npm-debug.log

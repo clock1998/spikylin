@@ -44,7 +44,7 @@ builder.Services.AddSingleton<IAmazonS3>(serviceProvider =>
 builder.Services.AddSingleton<IMarkdownService, MarkdigMarkdownService>();
 builder.Services.AddSingleton<IBlogRepository, FileSystemBlogRepository>();
 builder.Services.AddSingleton<IThumbnailService, ThumbnailService>();
-builder.Services.AddSingleton<IImageSharpService, ImageSharpService>();
+builder.Services.AddSingleton<IImageProcessingService, SkiaSharpService>();
 builder.Services.AddHostedService<S3ThumbnailSynchronizationWorker>();
 builder.Services.AddHealthChecks()
     .AddCheck<S3HealthCheck>("s3", tags: ["ready"])

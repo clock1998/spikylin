@@ -34,12 +34,11 @@ jobs:
       - name: Restore
         run: dotnet restore Spikylin.sln
 
-      # Debug: SixLabors.ImageSharp 3.2+ only warns about a missing license in Debug builds.
       - name: Build
-        run: dotnet build Spikylin.sln --no-restore --configuration Debug
+        run: dotnet build Spikylin.sln --no-restore --configuration Release
 
       - name: Test
-        run: dotnet test Spikylin.sln --no-build --configuration Debug --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
+        run: dotnet test Spikylin.sln --no-build --configuration Release --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
 
       - name: Upload test results
         if: always()

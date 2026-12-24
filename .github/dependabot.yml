@@ -12,11 +12,6 @@ updates:
         patterns:
           - "xunit*"
           - "coverlet*"
-    ignore:
-      # Major upgrades of these need a manual review of breaking changes and licensing.
-      - dependency-name: SixLabors.ImageSharp
-        update-types: ["version-update:semver-major"]
-
   - package-ecosystem: npm
     directory: /Spikylin
     schedule:

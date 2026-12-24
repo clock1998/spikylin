@@ -10,7 +10,6 @@
 
   <ItemGroup>
     <PackageReference Include="AWSSDK.S3" Version="4.0.104.3" />
-    <PackageReference Include="MetadataExtractor" Version="2.9.3" />
     <PackageReference Include="SixLabors.ImageSharp" Version="3.1.11" />
     <PackageReference Include="Markdig" Version="1.4.0" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" Version="10.0.12" />
@@ -20,10 +19,6 @@
 
   <ItemGroup>
 	<UpToDateCheckBuilt Include="wwwroot/site.css" Set="Css" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Folder Include="Resources\Pages\About\" />
   </ItemGroup>
 
   <ItemGroup>

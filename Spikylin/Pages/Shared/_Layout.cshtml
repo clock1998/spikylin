@@ -2,7 +2,7 @@
 @using System.Globalization
 
 <!DOCTYPE html>
-<html lang="en" data-theme="cupcake">
+<html lang="@CultureInfo.CurrentUICulture.TwoLetterISOLanguageName" data-theme="cupcake">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -48,7 +48,6 @@
         </div>
 
         <div class="navbar-end">
-            <vc:culture-switcher />
             @await Component.InvokeAsync("CultureSwitcher")
             @*<ThemeController></ThemeController>*@
         </div>
@@ -59,8 +58,8 @@
             <p>Copyright © @(DateTime.Today.Year) - All right reserved</p>
         </div>
         <div class="flex gap-3">
-            <a href="https://github.com/clock1998" aria-label="asd"><i class="fa-brands fa-github fa-lg"></i></a>
-            <a href="https://www.linkedin.com/in/linyi-jiang/" aria-label="asd"><i class="fa-brands fa-linkedin fa-lg"></i></a>
+            <a href="https://github.com/clock1998" aria-label="GitHub"><i class="fa-brands fa-github fa-lg"></i></a>
+            <a href="https://www.linkedin.com/in/linyi-jiang/" aria-label="LinkedIn"><i class="fa-brands fa-linkedin fa-lg"></i></a>
         </div>
     </footer>
     <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>

@@ -1,7 +1,7 @@
 # Copilot Instructions
 
 ## Project Context
-- This repository is a .NET 9 Razor Pages application.
+- This repository is a .NET 10 Razor Pages application.
 - Prefer solutions that fit Razor Pages patterns over MVC or Blazor unless explicitly requested.
 
 ## General Guidelines
@@ -29,9 +29,9 @@
 
 ## Project Guidelines
 - Use AWSSDK.S3 for the S3 photo catalog implementation, replacing direct S3-compatible HTTP/XML handling where appropriate.
-- Use separate S3 clients: anonymous credentials for the public source bucket, and authenticated service-account credentials for the thumbnail bucket and synchronization operations.
+- Use a single authenticated S3 client (`S3Clients`) for the gallery, thumbnail synchronization and manifest operations.
 
 ## Thumbnail Management
 - Implement thumbnail synchronization as a background service using an admin-capable S3 service account.
 - Generate missing thumbnails from original photos in WebP format and delete thumbnails when originals are deleted.
-- Store thumbnails in a separate `gallery-thumbnail` bucket, ensuring the correct image content type when storing and serving them.
+- Store thumbnails under the `gallery-thumbnail/` prefix (originals live under `gallery/`) in the same bucket, ensuring the correct image content type when storing and serving them.

@@ -363,3 +363,6 @@ MigrationBackup/
 FodyWeavers.xsd
 /Spikylin/wwwroot/tailwind.css
 /Spikylin/wwwroot/site.output.css
+
+# JetBrains Rider
+.idea/

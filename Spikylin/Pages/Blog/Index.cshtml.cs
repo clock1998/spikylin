@@ -9,21 +9,15 @@ namespace Spikylin.Pages.Blog
 {
     public class IndexModel : PageModel
     {
-        private readonly ILogger<IndexModel> _logger;
         private readonly IWebHostEnvironment _env;
-        private readonly IStringLocalizer<IndexModel> _localizer;
         private readonly IMarkdownService _markdownParser;
         public List<PostModel> Posts { get; set; } = new List<PostModel>();
         public List<string> Tags => Posts.SelectMany(n => n.Markdown.Meta.Tags).Distinct().ToList();
         public IndexModel(
-            ILogger<IndexModel> logger, 
             IWebHostEnvironment env, 
-            IStringLocalizer<IndexModel> localizer, 
             IMarkdownService markdownParser)
         {
-            _logger = logger;
             _env = env;
-            _localizer = localizer;
             _markdownParser = markdownParser;
         }
         public void OnGet()

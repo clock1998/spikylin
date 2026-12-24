@@ -1,37 +1,39 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Spikylin.Features.Blog;
+using Spikylin.Features.Blog.Dto;
+using System.Text.RegularExpressions;
 
-namespace Spikylin.Pages.Post
+namespace Spikylin.Pages.Post;
+
+public partial class PostModel(IWebHostEnvironment env, IMarkdownService markdownParser) : PageModel
 {
-    public class PostModel : PageModel
+    // Letters, digits, '_' and '-' separated by single dots (e.g. "my-post" or "my-post.fr").
+    [GeneratedRegex(@"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$")]
+    private static partial Regex SafeFileNameRegex();
+
+    public BlogPost Post { get; private set; } = null!;
+
+    public IActionResult OnGet(string fileName)
     {
-        private readonly IWebHostEnvironment _env;
-        private readonly IMarkdownService _markdownParser;
-
-        public PostModel(IWebHostEnvironment env, IMarkdownService markdownParser)
+        if (!SafeFileNameRegex().IsMatch(fileName))
         {
-            _env = env;
-            _markdownParser = markdownParser;
+            return NotFound();
         }
 
-        [BindProperty(SupportsGet = true)]
-        public required Features.Blog.Dto.BlogPost Post { get; set; }
-        public void OnGet(string fileName)
+        var contentPath = Path.Combine(env.ContentRootPath, "BlogPosts");
+        var filePath = Path.Combine(contentPath, fileName + ".md");
+        if (!System.IO.File.Exists(filePath))
         {
-            // Use the fileName to locate and load the document.
-            var contentPath = Path.Combine(_env.ContentRootPath, "BlogPosts");
-            var filePath = Path.Combine(contentPath, fileName + ".md");
-            if (System.IO.File.Exists(filePath))
-            {
-                var markdownContent = System.IO.File.ReadAllText(filePath);
-                var markdown = _markdownParser.Parse(markdownContent, filePath);
-                Post = new Features.Blog.Dto.BlogPost
-                {
-                    FileName = fileName,
-                    Markdown = markdown
-                };
-            }
+            return NotFound();
         }
+
+        var markdownContent = System.IO.File.ReadAllText(filePath);
+        Post = new BlogPost
+        {
+            FileName = fileName,
+            Markdown = markdownParser.Parse(markdownContent, filePath)
+        };
+        return Page();
     }
 }

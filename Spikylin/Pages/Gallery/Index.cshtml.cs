@@ -1,3 +1,4 @@
+using Amazon.Runtime;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Spikylin.Features.Gallery.Dto;
@@ -8,11 +9,9 @@ namespace Spikylin.Pages.Gallery;
 
 public class IndexModel(
     IThumbnailService thumbnailService,
-    IConfiguration configuration,
     ILogger<IndexModel> logger) : PageModel
 {
-    private readonly S3Options options = configuration.GetSection("S3").Get<S3Options>() ?? new();
-    public IReadOnlyList<PhotoThumbnail> Thumbnails { get; private set; } = new List<PhotoThumbnail>();
+    public IReadOnlyList<PhotoThumbnail> Thumbnails { get; private set; } = [];
 
     public record Photo(string OriginalPhotoUrl, string Metadata);
     public string? LoadError { get; private set; }
@@ -24,25 +23,17 @@ public class IndexModel(
             var photos = await thumbnailService.GetThumbnailsAsync(cancellationToken);
             Thumbnails = photos.ToArray();
         }
+        catch (AmazonServiceException exception)
+        {
+            logger.LogError(exception, "Unable to load photography from the S3 endpoint.");
+            LoadError = "Photography is temporarily unavailable.";
+        }
         catch (HttpRequestException exception)
         {
             logger.LogError(exception, "Unable to load photography from the S3 endpoint.");
             LoadError = "Photography is temporarily unavailable.";
         }
     }
-
-    //public async Task<IActionResult> OnGetFullSizePhotoAsync(
-    //    string key,
-    //    CancellationToken cancellationToken)
-    //{
-    //    if (string.IsNullOrWhiteSpace(key))
-    //    {
-    //        return BadRequest();
-    //    }
-
-    //    var thumbnail = await galleryService.GetFullSizePhotoAsync(key, cancellationToken);
-    //    return File(thumbnail.Content, thumbnail.ContentType);
-    //}
 
     public async Task<IActionResult> OnGetFullSizePhotoAsync(
         Photo photo,

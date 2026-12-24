@@ -9,3 +9,17 @@
     prefix:;
     logs: true;
 }
+
+.photo-modal[open] {
+    animation: photo-modal-fade-in 180ms ease-out both;
+}
+
+@keyframes photo-modal-fade-in {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}

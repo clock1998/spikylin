@@ -63,19 +63,6 @@
         </div>
     </footer>
     <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-    <script>
-        if (window.mermaid) {
-            mermaid.initialize({ startOnLoad: false });
-            const renderMermaid = () => {
-                try {
-                    mermaid.init(undefined, document.querySelectorAll('.mermaid'));
-                } catch (e) {
-                    console.error('Mermaid render error', e);
-                }
-            };
-            document.addEventListener('DOMContentLoaded', renderMermaid);
-            document.addEventListener('htmx:afterSwap', (e) => renderMermaid());
-        }
-    </script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
 </body>
 </html>

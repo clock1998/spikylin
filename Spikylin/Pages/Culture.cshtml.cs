@@ -23,14 +23,14 @@ namespace Spikylin.Pages
                 );
             }
 
-            // Validate the returnUrl to prevent open redirect attacks
-            if (Url.IsLocalUrl(returnUrl))
+            var destination = Url.IsLocalUrl(returnUrl) ? returnUrl : "/";
+            if (string.Equals(Request.Headers["HX-Request"], "true", StringComparison.OrdinalIgnoreCase))
             {
-                return LocalRedirect(returnUrl);
+                Response.Headers["HX-Redirect"] = destination;
+                return new EmptyResult();
             }
 
-            // Fallback to the home page if returnUrl is invalid or not provided
-            return LocalRedirect("/");
+            return LocalRedirect(destination);
         }
     }
 }

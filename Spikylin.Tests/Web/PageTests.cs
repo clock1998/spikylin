@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc.Testing;
 using Spikylin.Features.Gallery.Dto;
 using System.Net;
+using System.Text.RegularExpressions;
 
 namespace Spikylin.Tests.Web;
 
@@ -32,6 +33,61 @@ public class PageTests(SpikylinFactory factory) : IClassFixture<SpikylinFactory>
 
         Assert.Contains("<html lang=\"en\"", html);
         Assert.Equal(1, CountOccurrences(html, "name=\"culture\""));
+    }
+
+    [Fact]
+    public async Task SecurityHeaders_ArePresentOnPageResponses()
+    {
+        using var response = await CreateClient().GetAsync("/");
+
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
+        Assert.Equal("strict-origin-when-cross-origin", response.Headers.GetValues("Referrer-Policy").Single());
+        var policy = Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+        Assert.Contains("frame-ancestors 'none'", policy);
+        Assert.Contains("https://static.test.invalid", policy);
+        Assert.Contains("script-src 'self' https://cdn.jsdelivr.net", policy);
+        Assert.DoesNotContain("unsafe-eval", policy);
+    }
+
+    [Fact]
+    public async Task Gallery_HandlersUseUniqueNonceAllowedByCsp()
+    {
+        using var client = CreateClient();
+        using var first = await client.GetAsync("/Gallery");
+        using var second = await client.GetAsync("/Gallery");
+
+        first.EnsureSuccessStatusCode();
+        second.EnsureSuccessStatusCode();
+        Assert.True(first.Headers.CacheControl?.NoStore);
+        Assert.True(second.Headers.CacheControl?.NoStore);
+        var firstHtml = await first.Content.ReadAsStringAsync();
+        var secondHtml = await second.Content.ReadAsStringAsync();
+        var firstNonce = GetScriptNonce(firstHtml);
+        var secondNonce = GetScriptNonce(secondHtml);
+        Assert.NotEqual(firstNonce, secondNonce);
+        Assert.Equal(16, Convert.FromBase64String(firstNonce).Length);
+        Assert.Contains($"'nonce-{firstNonce}'", Assert.Single(first.Headers.GetValues("Content-Security-Policy")));
+        Assert.Contains($"'nonce-{secondNonce}'", Assert.Single(second.Headers.GetValues("Content-Security-Policy")));
+        Assert.Contains("modalContent.addEventListener('htmx:afterSwap'", firstHtml);
+        Assert.Contains("photoModal.addEventListener('close'", firstHtml);
+        Assert.Contains("document.getElementById('photo-modal-close').addEventListener('click'", firstHtml);
+    }
+
+    private static string GetScriptNonce(string html)
+    {
+        var match = Regex.Match(html, "<script nonce=\"([^\"]+)\">");
+        Assert.True(match.Success, "Expected a nonce-bearing inline script.");
+        return WebUtility.HtmlDecode(match.Groups[1].Value);
+    }
+
+    [Fact]
+    public async Task LivenessHealthCheck_DoesNotRequireS3()
+    {
+        using var response = await CreateClient().GetAsync("/healthz/live");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Healthy", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -99,6 +155,22 @@ public class PageTests(SpikylinFactory factory) : IClassFixture<SpikylinFactory>
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal("/", response.Headers.Location?.OriginalString);
+    }
+
+    [Theory]
+    [InlineData("%2FGallery", "/Gallery")]
+    [InlineData("https%3A%2F%2Fevil.example%2F", "/")]
+    public async Task Culture_HtmxRequest_UsesLocalFullPageRedirect(string returnUrl, string expected)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            $"/Culture?handler=Set&culture=fr&returnUrl={returnUrl}");
+        request.Headers.Add("HX-Request", "true");
+
+        using var response = await CreateClient(followRedirects: false).SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(expected, Assert.Single(response.Headers.GetValues("HX-Redirect")));
+        Assert.Contains(response.Headers.GetValues("Set-Cookie"), c => c.StartsWith(".AspNetCore.Culture=", StringComparison.Ordinal));
     }
 
     [Fact]

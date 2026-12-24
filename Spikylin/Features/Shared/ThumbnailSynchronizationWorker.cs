@@ -1,5 +1,6 @@
 ﻿using Amazon.S3;
 using Amazon.S3.Model;
+using Microsoft.Extensions.Options;
 using Spikylin.Features.Gallery.Dto;
 using Spikylin.Features.Gallery.Services.Interfaces;
 using System.Net;
@@ -8,15 +9,14 @@ using System.Text.Json;
 namespace Spikylin.Features.Shared
 {
     public sealed class S3ThumbnailSynchronizationWorker(
-        S3Clients s3Clients,
+        IAmazonS3 s3Client,
         IImageSharpService imageSharpService,
-        IConfiguration configuration,
+        IOptions<S3Options> options,
         ILogger<S3ThumbnailSynchronizationWorker> logger) : BackgroundService
     {
         private const string OriginalPrefix = "gallery/";
         private const string ThumbnailPrefix = "gallery-thumbnail/";
         private const string ManifestKey = "manifest.json";
-        private readonly S3Options options = configuration.GetSection("S3").Get<S3Options>() ?? new();
         private readonly TimeSpan interval = TimeSpan.FromMinutes(5);
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -45,8 +45,8 @@ namespace Spikylin.Features.Shared
 
         private async Task SynchronizeAsync(CancellationToken cancellationToken)
         {
-            var originals = await ListObjectsAsync(s3Clients.SpikylinS3, options.BucketName, OriginalPrefix, cancellationToken).ConfigureAwait(false);
-            var thumbnails = await ListObjectsAsync(s3Clients.SpikylinS3, options.BucketName, ThumbnailPrefix, cancellationToken).ConfigureAwait(false);
+            var originals = await ListObjectsAsync(s3Client, options.Value.BucketName, OriginalPrefix, cancellationToken).ConfigureAwait(false);
+            var thumbnails = await ListObjectsAsync(s3Client, options.Value.BucketName, ThumbnailPrefix, cancellationToken).ConfigureAwait(false);
             var thumbnailsByKey = thumbnails.ToDictionary(item => item.Key, StringComparer.Ordinal);
             var manifestByKey = (await ReadManifestAsync(cancellationToken).ConfigureAwait(false))
                 .GroupBy(item => item.Key, StringComparer.Ordinal)
@@ -71,9 +71,9 @@ namespace Spikylin.Features.Shared
             }
 
             await using var stream = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(manifest));
-            await s3Clients.SpikylinS3.PutObjectAsync(new PutObjectRequest
+            await s3Client.PutObjectAsync(new PutObjectRequest
             {
-                BucketName = options.BucketName,
+                BucketName = options.Value.BucketName,
                 Key = ManifestKey,
                 InputStream = stream,
                 ContentType = "application/json",
@@ -82,9 +82,9 @@ namespace Spikylin.Features.Shared
 
             foreach (var thumbnail in thumbnails.Where(item => !originalsByThumbnailKey.ContainsKey(item.Key)))
             {
-                await s3Clients.SpikylinS3.DeleteObjectAsync(new DeleteObjectRequest
+                await s3Client.DeleteObjectAsync(new DeleteObjectRequest
                 {
-                    BucketName = options.BucketName,
+                    BucketName = options.Value.BucketName,
                     Key = thumbnail.Key,
                 }, cancellationToken).ConfigureAwait(false);
 
@@ -96,9 +96,9 @@ namespace Spikylin.Features.Shared
         {
             try
             {
-                using var response = await s3Clients.SpikylinS3.GetObjectAsync(new GetObjectRequest
+                using var response = await s3Client.GetObjectAsync(new GetObjectRequest
                 {
-                    BucketName = options.BucketName,
+                    BucketName = options.Value.BucketName,
                     Key = ManifestKey
                 }, cancellationToken).ConfigureAwait(false);
 
@@ -113,9 +113,9 @@ namespace Spikylin.Features.Shared
 
         private async Task<PhotoThumbnail> UploadThumbnailAsync(string originalPhotoKey, string thumbnailKey, CancellationToken cancellationToken)
         {
-            using var sourceResponse = await s3Clients.SpikylinS3.GetObjectAsync(new GetObjectRequest
+            using var sourceResponse = await s3Client.GetObjectAsync(new GetObjectRequest
             {
-                BucketName = options.BucketName,
+                BucketName = options.Value.BucketName,
                 Key = originalPhotoKey,
             }, cancellationToken).ConfigureAwait(false);
             var thumbnail = await imageSharpService.CreateThumbnailAsync(sourceResponse.ResponseStream, cancellationToken).ConfigureAwait(false);
@@ -125,7 +125,7 @@ namespace Spikylin.Features.Shared
             {
                 var request = new PutObjectRequest
                 {
-                    BucketName = options.BucketName,
+                    BucketName = options.Value.BucketName,
                     Key = thumbnailKey,
                     InputStream = stream,
                     ContentType = thumbnail.ContentType,
@@ -138,10 +138,10 @@ namespace Spikylin.Features.Shared
                     thumbnail.PhotoMetadata.Aperture ?? string.Empty,
                     thumbnail.PhotoMetadata.Iso ?? string.Empty,
                     thumbnail.PhotoMetadata.ShutterSpeed ?? string.Empty,
-                    Helper.BuildUri(options.WebsiteEndpoint, originalPhotoKey).AbsoluteUri
+                    Helper.BuildUri(options.Value.WebsiteEndpoint, originalPhotoKey).AbsoluteUri
                 );                
-                var uploadResponse = await s3Clients.SpikylinS3.PutObjectAsync(request, cancellationToken).ConfigureAwait(false);
-                return new PhotoThumbnail (thumbnailKey, Helper.BuildUri(options.WebsiteEndpoint, thumbnailKey), metadata);
+                await s3Client.PutObjectAsync(request, cancellationToken).ConfigureAwait(false);
+                return new PhotoThumbnail (thumbnailKey, Helper.BuildUri(options.Value.WebsiteEndpoint, thumbnailKey), metadata);
             }
             catch (AmazonS3Exception exception)
             {

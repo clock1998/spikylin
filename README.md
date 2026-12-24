@@ -1,10 +1,10 @@
 # Spikylin
 
-Spikylin is a .NET 10 Razor Pages site with a Markdown blog and an S3-backed photo gallery.
+Spikylin is a .NET 11 Razor Pages site with a Markdown blog and an S3-backed photo gallery.
 
 ## Local development
 
-- Install the .NET 10 SDK and Node.js 22 or newer.
+- Install the .NET 11 SDK and Node.js 22 or newer.
 - From `Spikylin/`, install frontend dependencies with `npm ci`.
 - Set S3 credentials in user secrets (never commit credentials):
 

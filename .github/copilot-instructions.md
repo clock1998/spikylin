@@ -1,7 +1,7 @@
 # Copilot Instructions
 
 ## Project Context
-- This repository is a .NET 10 Razor Pages application.
+- This repository is a .NET 11 Razor Pages application.
 - Prefer solutions that fit Razor Pages patterns over MVC or Blazor unless explicitly requested.
 
 ## General Guidelines

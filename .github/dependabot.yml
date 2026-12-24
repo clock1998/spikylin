@@ -1,0 +1,33 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      microsoft:
+        patterns:
+          - "Microsoft.*"
+      test-tools:
+        patterns:
+          - "xunit*"
+          - "coverlet*"
+    ignore:
+      # Major upgrades of these need a manual review of breaking changes and licensing.
+      - dependency-name: SixLabors.ImageSharp
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /Spikylin
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /Spikylin
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

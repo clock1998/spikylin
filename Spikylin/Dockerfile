@@ -23,14 +23,17 @@ RUN dotnet restore "Spikylin.csproj"
 COPY ["package.json","package-lock.json*", "./"]
 RUN if [ -f package-lock.json ]; then npm ci --prefer-offline --no-audit --progress=false; else npm install --no-audit --progress=false; fi
 
-# 3) Copy source and build
+# 3) Copy source
 COPY . .
-RUN dotnet build "Spikylin.csproj" -c $BUILD_CONFIGURATION -o /app/build
 
 # Publish
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "Spikylin.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false --no-restore
+# SixLabors.ImageSharp 3.2+ requires a license key for Release builds.
+# Provide it as an optional BuildKit secret: --secret id=sixlabors_license,env=SIXLABORS_LICENSE_KEY
+RUN --mount=type=secret,id=sixlabors_license \
+    LICENSE_KEY="$(cat /run/secrets/sixlabors_license 2>/dev/null || true)" && \
+    dotnet publish "Spikylin.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false --no-restore "-p:SixLaborsLicenseKey=$LICENSE_KEY"
 
 # Final image (create non-root user)
 FROM base AS final

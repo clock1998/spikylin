@@ -2,8 +2,6 @@ using Markdig;
 using Markdig.Extensions.Yaml;
 using Markdig.Syntax;
 using Spikylin.Features.Blog.Dto;
-using System.Net;
-using System.Text.RegularExpressions;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -47,7 +45,7 @@ public class MarkdigMarkdownService : IMarkdownService
             {
                 meta = Deserializer.Deserialize<MarkdownMetadata>(yaml) ?? new MarkdownMetadata();
             }
-            catch (YamlDotNet.Core.SemanticErrorException)
+            catch (YamlDotNet.Core.YamlException)
             {
                 meta = new MarkdownMetadata();
             }
@@ -56,16 +54,6 @@ public class MarkdigMarkdownService : IMarkdownService
         meta.Tags ??= new List<string>();
 
         var html = Markdig.Markdown.ToHtml(markdown, Pipeline);
-
-        html = Regex.Replace(html,
-            @"<pre[^>]*>\s*<code[^>]*class=""[^""]*mermaid[^""]*""[^>]*>(.*?)</code>\s*</pre>",
-            m =>
-            {
-                var codeHtml = m.Groups[1].Value;
-                var decoded = WebUtility.HtmlDecode(codeHtml);
-                return $"<div class=\"mermaid\">{decoded}</div>";
-            },
-            RegexOptions.Singleline | RegexOptions.IgnoreCase);
 
         return new MarkdownContent
         {

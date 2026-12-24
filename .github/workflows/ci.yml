@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Spikylin/package-lock.json
+
+      - name: Install npm dependencies (Tailwind CSS build)
+        working-directory: Spikylin
+        run: npm ci --no-audit --progress=false
+
+      - name: Restore
+        run: dotnet restore Spikylin.sln
+
+      # Debug: SixLabors.ImageSharp 3.2+ only warns about a missing license in Debug builds.
+      - name: Build
+        run: dotnet build Spikylin.sln --no-restore --configuration Debug
+
+      - name: Test
+        run: dotnet test Spikylin.sln --no-build --configuration Debug --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/*.trx
+          if-no-files-found: ignore

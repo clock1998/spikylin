@@ -28,4 +28,6 @@ Page-local scripts must use the per-response nonce from `SecurityHeadersMiddlewa
 
 ## CI and container builds
 
-Pull requests run the build and test workflow in Release mode. Gallery thumbnails are generated with SkiaSharp; the application includes Linux native assets for container deployments. AVIF decoding depends on native Skia support and is not supported by the tested Windows build; the previous ImageSharp setup also lacked an AVIF decoder.
+Pull requests run the build and test workflow in Release mode. Deployment uses a unique image tag for each workflow run and attempt, rather than relying on a cached `latest` tag. The pipeline also publishes `latest` and version tags as before.
+
+Gallery thumbnails are generated with SkiaSharp; the application includes Linux native assets for container deployments. AVIF decoding depends on native Skia support and is not supported by the tested Windows build; the previous ImageSharp setup also lacked an AVIF decoder.

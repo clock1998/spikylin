@@ -38,9 +38,7 @@ jobs:
           tags: |
             # Tag with the full version (e.g. v1.2.3) when a git tag is pushed
             type=semver,pattern=v{{version}}
-            # Keep your existing tags
             type=raw,value=latest
-            # type=sha
 
       - name: Build Docker image
         uses: docker/build-push-action@v5
@@ -55,11 +53,19 @@ jobs:
   push:
     runs-on: self-hosted
     needs: build
+    outputs:
+      image_tag: ${{ steps.tag.outputs.tag }}
     # if: |
     #   startsWith(github.ref, 'refs/tags/')
     steps:
       - uses: actions/checkout@v4
-      
+
+      - name: Determine image tag
+        id: tag
+        run: |
+          echo "tag=build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          echo "image=${REGISTRY}/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
       - name: Set up buildx (single-platform, with cache)
         uses: docker/setup-buildx-action@v3
 
@@ -75,7 +81,9 @@ jobs:
         with:
           context: ./Spikylin
           push: true
-          tags: ${{ needs.build.outputs.tags }}
+          tags: |
+            ${{ needs.build.outputs.tags }}
+            ${{ steps.tag.outputs.image }}:${{ steps.tag.outputs.tag }}
           labels: ${{ needs.build.outputs.labels }}
           provenance: false # Prevent push the OCI artifact (like a provenance or SBOM file) 
           sbom: false # Prevent push the OCI artifact (like a provenance or SBOM file) 
@@ -84,9 +92,6 @@ jobs:
 
   deploy:
     needs: push
-    # Only run deploy on tag pushes or when a tag is provided to workflow_dispatch
-    # if: |
-    #   startsWith(github.ref, 'refs/tags/') 
     runs-on: self-hosted
     env:
       REGISTRY: ghcr.io
@@ -94,18 +99,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Determine image tag
-        id: tag
-        run: |
-          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
-            TAG=${GITHUB_REF#refs/tags/}
-          elif [ -n "${{ github.event.inputs.tag }}" ]; then
-            TAG=${{ github.event.inputs.tag }}
-          else
-            TAG=latest
-          fi
-          echo "tag=$TAG" >> $GITHUB_OUTPUT
 
       - name: Deploy via SSH Loopback
         uses: appleboy/ssh-action@v1.2.4
@@ -115,8 +108,8 @@ jobs:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           script: |
             cd /home/${{ secrets.SERVER_USER }}/homelab/ansible
-            ansible-playbook ./playbooks/spikylin.yml -e "spikylin_tag=${{ steps.tag.outputs.tag }}"
+            ansible-playbook ./playbooks/spikylin.yml -e "spikylin_tag=${{ needs.push.outputs.image_tag }}"
 
       - name: Announce deployment
         run: |
-          echo "Successfully deployed ${{ github.repository }}:${{ steps.tag.outputs.tag }} via SSH loopback"
+          echo "Successfully deployed ${{ github.repository }}:${{ needs.push.outputs.image_tag }} via SSH loopback"

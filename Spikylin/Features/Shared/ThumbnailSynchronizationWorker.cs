@@ -55,22 +55,22 @@ namespace Spikylin.Features.Shared
                 .ToDictionary(item => BuildThumbnailKey(item.Key), StringComparer.Ordinal);
 
             // Regenerate any thumbnail that is missing, older than its original, or not in the manifest.
-            var manifest = new List<PhotoThumbnail>();
+            var manifest = new Dictionary<string, PhotoThumbnail>(StringComparer.Ordinal);
             foreach (var (thumbnailKey, original) in originalsByThumbnailKey)
             {
                 if (thumbnailsByKey.TryGetValue(thumbnailKey, out var thumbnail)
                     && thumbnail.LastModified >= original.LastModified
                     && manifestByKey.TryGetValue(thumbnailKey, out var entry))
                 {
-                    manifest.Add(entry);
+                    manifest[thumbnailKey] = entry;
                 }
                 else
                 {
-                    manifest.Add(await UploadThumbnailAsync(original.Key, thumbnailKey, cancellationToken).ConfigureAwait(false));
+                    manifest[thumbnailKey] = await UploadThumbnailAsync(original.Key, thumbnailKey, cancellationToken).ConfigureAwait(false);
                 }
             }
 
-            await using var stream = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(manifest));
+            await using var stream = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(manifest.Values));
             await s3Client.PutObjectAsync(new PutObjectRequest
             {
                 BucketName = options.Value.BucketName,

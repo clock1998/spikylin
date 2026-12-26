@@ -26,6 +26,7 @@ public sealed class ThumbnailService(
                 response.ResponseStream, cancellationToken: cancellationToken).ConfigureAwait(false) ?? [];
             return thumbnails
                 .OrderByDescending(thumbnail => thumbnail.PhotoMetadata.DateTime)
+                .DistinctBy(thumbnail => thumbnail.Key, StringComparer.Ordinal)
                 .ToArray();
         }
         catch (AmazonS3Exception exception) when (exception.StatusCode == System.Net.HttpStatusCode.NotFound)

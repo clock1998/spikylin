@@ -52,7 +52,7 @@ namespace Spikylin.Features.Shared
                 .GroupBy(item => item.Key, StringComparer.Ordinal)
                 .ToDictionary(group => group.Key, group => group.Last(), StringComparer.Ordinal);
             var originalsByThumbnailKey = originals.Where(item => Helper.IsImage(item.Key))
-                .ToDictionary(item => BuildThumbnailKey(item.Key), StringComparer.Ordinal);
+                .ToDictionary(item => Helper.BuildThumbnailKey(item.Key), StringComparer.Ordinal);
 
             // Regenerate any thumbnail that is missing, older than its original, or not in the manifest.
             var manifest = new Dictionary<string, PhotoThumbnail>(StringComparer.Ordinal);
@@ -123,6 +123,11 @@ namespace Spikylin.Features.Shared
             await using var stream = new MemoryStream(thumbnail.Content, writable: false);
             try
             {
+                if (!thumbnailKey.StartsWith(ThumbnailPrefix, StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException($"Thumbnail key must start with '{ThumbnailPrefix}'.");
+                }
+
                 var request = new PutObjectRequest
                 {
                     BucketName = options.Value.BucketName,
@@ -185,13 +190,6 @@ namespace Spikylin.Features.Shared
             while (continuationToken is not null);
 
             return objects;
-        }
-
-        private static string BuildThumbnailKey(string sourceKey)
-        {
-            var relativeKey = sourceKey[OriginalPrefix.Length..];
-            var extension = Path.GetExtension(relativeKey);
-            return $"{ThumbnailPrefix}{relativeKey[..^extension.Length]}.webp";
         }
 
         private sealed record StoredObject(string Key, DateTimeOffset LastModified);

@@ -27,4 +27,19 @@ public class HelperTests
     {
         Assert.Equal(expected, Helper.IsImage(key));
     }
+
+    [Theory]
+    [InlineData("gallery/a.jpg", "gallery-thumbnail/a.webp")]
+    [InlineData("gallery/events/a.jpeg", "gallery-thumbnail/events/a.webp")]
+    [InlineData("gallery/my photo #1.PNG", "gallery-thumbnail/my photo #1.webp")]
+    public void BuildThumbnailKey_PlacesThumbnailsUnderGalleryThumbnail(string sourceKey, string expected)
+    {
+        Assert.Equal(expected, Helper.BuildThumbnailKey(sourceKey));
+    }
+
+    [Fact]
+    public void BuildThumbnailKey_RejectsKeyOutsideGallery()
+    {
+        Assert.Throws<ArgumentException>(() => Helper.BuildThumbnailKey("other/a.jpg"));
+    }
 }
